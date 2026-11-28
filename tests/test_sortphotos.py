@@ -394,6 +394,63 @@ class TestSortPhotos:
         assert stats['skipped_duplicate'] == 1
         assert stats['processed'] == 0
 
+    def _run(self, src_dir, dest_dir, metadata, **kwargs):
+        with patch('src.sortphotos.ExifTool') as MockExifTool:
+            mock_et = MagicMock()
+            mock_et.get_metadata.return_value = metadata
+            mock_et.__enter__ = MagicMock(return_value=mock_et)
+            mock_et.__exit__ = MagicMock(return_value=False)
+            MockExifTool.return_value = mock_et
+            return sortPhotos(str(src_dir), str(dest_dir), '%Y/%m-%b', None, **kwargs)
+
+    def test_same_size_and_mtime_but_different_content_is_not_duplicate(self, tmp_path):
+        """filecmp's shallow mode would call these equal; content must be compared."""
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        src_dir.mkdir()
+        dest_subdir = dest_dir / '2023' / '06-Jun'
+        dest_subdir.mkdir(parents=True)
+
+        src_file = src_dir / 'photo1.jpg'
+        dest_file = dest_subdir / 'photo1.jpg'
+        src_file.write_text('AAAA content')
+        dest_file.write_text('BBBB content')
+        st = src_file.stat()
+        os.utime(dest_file, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+        metadata = self._mock_metadata(src_dir, {'photo1.jpg': '2023:06:15 14:30:00'})
+        stats = self._run(src_dir, dest_dir, metadata, copy_files=True)
+
+        assert stats['skipped_duplicate'] == 0
+        assert stats['renamed_collision'] == 1
+        assert sorted(p.read_text() for p in dest_subdir.glob('*.jpg')) == ['AAAA content', 'BBBB content']
+
+    @pytest.mark.parametrize('test_mode', [False, True])
+    def test_collision_between_files_in_same_run(self, tmp_path, test_mode):
+        """Two different sources mapping to the same destination must not overwrite each other."""
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        (src_dir / 'a').mkdir(parents=True)
+        (src_dir / 'b').mkdir(parents=True)
+        (src_dir / 'c').mkdir(parents=True)
+        (src_dir / 'a' / 'photo.jpg').write_text('first')
+        (src_dir / 'b' / 'photo.jpg').write_text('second')
+        (src_dir / 'c' / 'photo.jpg').write_text('first')  # identical to a/photo.jpg
+
+        metadata = self._mock_metadata(src_dir, {
+            'a/photo.jpg': '2023:06:15 14:30:00',
+            'b/photo.jpg': '2023:06:16 14:30:00',
+            'c/photo.jpg': '2023:06:17 14:30:00',
+        })
+        stats = self._run(src_dir, dest_dir, metadata, copy_files=True, test=test_mode)
+
+        assert stats['processed'] == 2
+        assert stats['renamed_collision'] == 1
+        assert stats['skipped_duplicate'] == 1
+        if not test_mode:
+            contents = sorted(p.read_text() for p in (dest_dir / '2023' / '06-Jun').glob('*.jpg'))
+            assert contents == ['first', 'second']
+
     def test_collision_appends_number(self, tmp_path):
         src_dir = tmp_path / 'src'
         dest_dir = tmp_path / 'dest'
@@ -419,10 +476,50 @@ class TestSortPhotos:
 
             stats = sortPhotos(str(src_dir), str(dest_dir), '%Y/%m-%b', None, copy_files=True)
 
-        assert stats['renamed_collision'] >= 1
+        assert stats['renamed_collision'] == 1
         # should have both original and renamed file
-        dest_files = list(dest_subdir.glob('*.jpg'))
-        assert len(dest_files) == 2
+        assert sorted(p.name for p in dest_subdir.glob('*.jpg')) == ['photo1 (1).jpg', 'photo1.jpg']
+        assert (dest_subdir / 'photo1 (1).jpg').read_text() == 'new content'
+
+    def test_collision_skips_taken_numbers(self, tmp_path):
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        src_dir.mkdir()
+        (src_dir / 'photo1.jpg').write_text('new content')
+
+        dest_subdir = dest_dir / '2023' / '06-Jun'
+        dest_subdir.mkdir(parents=True)
+        (dest_subdir / 'photo1.jpg').write_text('old content')
+        (dest_subdir / 'photo1 (1).jpg').write_text('other content')
+        (dest_subdir / 'photo1 (2).jpg').write_text('yet other content')
+
+        metadata = self._mock_metadata(src_dir, {'photo1.jpg': '2023:06:15 14:30:00'})
+        stats = self._run(src_dir, dest_dir, metadata, copy_files=True)
+
+        assert stats['renamed_collision'] == 1
+        assert (dest_subdir / 'photo1 (3).jpg').read_text() == 'new content'
+
+    def test_collision_with_keep_filename(self, tmp_path):
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        src_dir.mkdir()
+        (src_dir / 'IMG_0001.jpg').write_text('new content')
+
+        dest_subdir = dest_dir / '2023' / '06-Jun'
+        dest_subdir.mkdir(parents=True)
+        (dest_subdir / '20230615_143000.jpg').write_text('old content')
+
+        metadata = self._mock_metadata(src_dir, {'IMG_0001.jpg': '2023:06:15 14:30:00'})
+        with patch('src.sortphotos.ExifTool') as MockExifTool:
+            mock_et = MagicMock()
+            mock_et.get_metadata.return_value = metadata
+            mock_et.__enter__ = MagicMock(return_value=mock_et)
+            mock_et.__exit__ = MagicMock(return_value=False)
+            MockExifTool.return_value = mock_et
+            sortPhotos(str(src_dir), str(dest_dir), '%Y/%m-%b', '%Y%m%d_%H%M%S',
+                       copy_files=True, keep_filename=True)
+
+        assert (dest_subdir / '20230615_143000_IMG_0001 (1).jpg').read_text() == 'new content'
 
     def test_hidden_files_skipped(self, tmp_path):
         src_dir = tmp_path / 'src'

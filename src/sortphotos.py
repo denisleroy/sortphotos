@@ -301,7 +301,7 @@ def sortPhotos(
     remove_duplicates : bool
         True to remove files that are exactly the same in name and a file hash
     keep_filename : bool
-        True to append original filename in case of duplicates instead of increasing number
+        True to also append the original filename (before the " (N)" counter) in case of collisions
     day_begins : int
         what hour of the day you want the day to begin (only for classification purposes).  Defaults at 0 as midnight.
         Can be used to group early morning photos with the previous day.  must be a number between 0-23
@@ -377,8 +377,10 @@ def sortPhotos(
     # setup output to screen
     num_files = len(metadata)
 
-    if test:
-        test_file_dict: dict[str, str] = {}
+    # destinations already claimed during this run (dest -> src), so that
+    # files mapping to the same destination are compared against each other
+    # even though the transfers are deferred (or simulated with --test)
+    planned_dests: dict[str, str] = {}
 
     # collect pending file transfers for parallel execution
     pending_transfers: list[tuple[str, str]] = []
@@ -470,28 +472,38 @@ def sortPhotos(
         # check for collisions
         append = 1
         fileIsIdentical = False
+        renamed = False
 
         while True:
 
-            if (not test and Path(dest_file).is_file()) or (test and dest_file in test_file_dict):  # check for existing name
-                if test:
-                    dest_compare = test_file_dict[dest_file]
-                else:
-                    dest_compare = dest_file
-                if remove_duplicates and filecmp.cmp(src_file, dest_compare):  # check for identical files
+            if dest_file in planned_dests:  # claimed earlier in this run
+                dest_compare = planned_dests[dest_file]
+            elif Path(dest_file).is_file():  # already exists on disk
+                dest_compare = dest_file
+            else:
+                dest_compare = None
+
+            if dest_compare is not None:  # check for existing name
+                # shallow=False forces a byte-by-byte comparison; the default only
+                # compares os.stat() signatures (type, size, mtime)
+                if remove_duplicates and filecmp.cmp(src_file, dest_compare, shallow=False):  # check for identical files
                     fileIsIdentical = True
                     logger.debug('Identical file already exists.  Duplicate will be ignored.')
                     stats['skipped_duplicate'] += 1
                     break
 
                 else:  # name is same, but file is different
+                    # try "name (1).ext", "name (2).ext", ... until a free name
+                    # (or an identical file) is found
                     if keep_filename:
                         orig_filename = Path(src_file).stem
-                        dest_file = f'{root}_{orig_filename}_{append}{ext}'
+                        dest_file = f'{root}_{orig_filename} ({append}){ext}'
                     else:
-                        dest_file = f'{root}_{append}{ext}'
+                        dest_file = f'{root} ({append}){ext}'
                     append += 1
-                    stats['renamed_collision'] += 1
+                    if not renamed:
+                        stats['renamed_collision'] += 1
+                        renamed = True
                     logger.debug(f'Same name already exists...renaming to: {dest_file}')
 
             else:
@@ -499,18 +511,13 @@ def sortPhotos(
 
 
         # finally move or copy the file
-        if test:
-            test_file_dict[dest_file] = src_file
-            if not fileIsIdentical:
-                stats['processed'] += 1
+        if fileIsIdentical:
+            continue  # ignore identical files
 
-        else:
-
-            if fileIsIdentical:
-                continue  # ignore identical files
-            else:
-                pending_transfers.append((src_file, dest_file))
-                stats['processed'] += 1
+        planned_dests[dest_file] = src_file
+        stats['processed'] += 1
+        if not test:
+            pending_transfers.append((src_file, dest_file))
 
     if progress is not None:
         progress.close()
@@ -584,7 +591,7 @@ def main() -> None:
     https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior. \n\
     default is None which just uses original filename")
     parser.add_argument('--keep-filename', action='store_true',
-                        help='In case of duplicated output filenames an increasing number and the original file name will be appended',
+                        help='In case of duplicated output filenames the original file name will be appended along with the " (N)" counter',
                         default=False)
     parser.add_argument('--keep-duplicates', action='store_true',
                         help='If file is a duplicate keep it anyway (after renaming).')

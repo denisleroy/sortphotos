@@ -108,7 +108,7 @@ sortphotos --use-only-tags EXIF:CreateDate EXIF:DateTimeOriginal /source /destin
 
 ### Duplicate removal
 
-SortPhotos always checks for filename collisions and appends a number to avoid overwriting (e.g., `photo_1.jpg`, `photo_2.jpg`). By default, it also detects identical files (same name and content) and skips them. To disable duplicate detection:
+SortPhotos always checks for filename collisions and appends a number in parentheses to avoid overwriting (e.g., `photo (1).jpg`, `photo (2).jpg`), using the first number that doesn't collide. By default, it also detects identical files (same name and content) and skips them. To disable duplicate detection:
 
 ```bash
 sortphotos --keep-duplicates /source /destination
