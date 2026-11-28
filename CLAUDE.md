@@ -54,7 +54,7 @@ Single-file application (`src/sortphotos.py`) with these key components:
 - Runtime dependency: `tqdm` (progress bar). Dev dependency: `pytest`.
 - Uses `logging` module — levels controlled by `--verbose` (DEBUG), default (INFO), `--quiet`/`--silent` (WARNING).
 - ExifTool path auto-resolved: `Path(__file__).resolve().parent / 'Image-ExifTool' / 'exiftool'`
-- Default sort format: `%Y/%m-%b` (e.g., `2024/02-Feb/`)
+- Default sort format: `%Y/%b` (e.g., `2024/Feb/`)
 - Forward slashes in `--sort` format create subdirectories
 - Hidden files (dotfiles) are automatically skipped
 - `ICC_Profile` group and `XMP:HistoryWhen` tag are always ignored for date extraction

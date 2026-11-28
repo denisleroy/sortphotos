@@ -70,10 +70,11 @@ sortphotos -t /source /destination
 
 ### Custom directory sorting
 
-By default folders are sorted by year then month (e.g., `2010/06-Jun/cool_picture.jpg`). Customize with `--sort` using [strftime format codes](https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior). Use forward slashes to create subdirectories (even on Windows).
+By default folders are sorted by year then month (e.g., `2010/Jun/cool_picture.jpg`). Customize with `--sort` using [strftime format codes](https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior). Use forward slashes to create subdirectories (even on Windows).
 
 ```bash
-sortphotos --sort %Y/%m-%b /source /destination  # default: 2010/06-Jun
+sortphotos --sort %Y/%b /source /destination     # default: 2010/Jun
+sortphotos --sort %Y/%m-%b /source /destination  # sortable months: 2010/06-Jun
 sortphotos --sort %B /source /destination         # by month name: June
 sortphotos --sort %y/%W/%a /source /destination   # year/week/day: 10/23/Sun
 ```

@@ -580,12 +580,12 @@ def main() -> None:
     parser.add_argument('-t', '--test', action='store_true', help='run a test.  files will not be moved/copied\ninstead you will just a list of would happen')
     parser.add_argument('-v', '--verbose', action='store_true', help='show detailed file processing information')
     parser.add_argument('--quiet', action='store_true', help='suppress all output except errors')
-    parser.add_argument('--sort', type=str, default='%Y/%m-%b',
+    parser.add_argument('--sort', type=str, default='%Y/%b',
                         help="choose destination folder structure using datetime format \n\
     https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior. \n\
     Use forward slashes / to indicate subdirectory(ies) (independent of your OS convention). \n\
-    The default is '%%Y/%%m-%%b', which separates by year then month \n\
-    with both the month number and name (e.g., 2012/02-Feb).")
+    The default is '%%Y/%%b', which separates by year then month \n\
+    name (e.g., 2012/Feb).")
     parser.add_argument('--rename', type=str, default=None,
                         help="rename file using format codes \n\
     https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior. \n\
