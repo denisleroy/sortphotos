@@ -251,14 +251,26 @@ class ExifTool:
         return output.rstrip(' \t\n\r')[:-len(self.sentinel)]
 
     def get_metadata(self, *args: str) -> list[dict[str, Any]]:
+        output = self.execute(*args)
+        # ExifTool prints nothing (rather than "[]") when no file matched,
+        # e.g. when every file failed an -if condition
+        if not output.strip():
+            return []
         try:
-            return json.loads(self.execute(*args))
+            return json.loads(output)
         except ValueError as e:
             raise RuntimeError('No files to parse or invalid data') from e
 
 
 # ---------------------------------------
 
+
+
+# ExifTool -if conditions used by --type to restrict processing by media type
+MEDIA_TYPE_CONDITIONS: dict[str, str] = {
+    'photo': '$MIMEType =~ m{^image/}',
+    'video': '$MIMEType =~ m{^video/}',
+}
 
 
 def sortPhotos(
@@ -279,6 +291,7 @@ def sortPhotos(
     exclude_patterns: list[str] | None = None,
     jobs: int = 1,
     link_files: bool = False,
+    media_type: str | None = None,
 ) -> dict[str, int]:
     """
     This function is a convenience wrapper around ExifTool based on common usage scenarios for sortphotos.py
@@ -324,6 +337,9 @@ def sortPhotos(
         glob patterns for files to exclude (e.g., ['*.raw', 'backup/*'])
     jobs : int
         number of parallel workers for file operations (default: 1 for serial)
+    media_type : str
+        'photo' or 'video' to only process files of that type (based on the MIME type
+        ExifTool detects from the file content), or None to process all files
 
     Returns
     -------
@@ -361,6 +377,11 @@ def sortPhotos(
 
     if recursive:
         args += ['-r']
+
+    if media_type is not None:
+        if media_type not in MEDIA_TYPE_CONDITIONS:
+            raise ValueError(f'Invalid media type: {media_type!r} (expected one of {sorted(MEDIA_TYPE_CONDITIONS)})')
+        args += ['-if', MEDIA_TYPE_CONDITIONS[media_type]]
 
     args += [src_dir]
 
@@ -633,6 +654,10 @@ def main() -> None:
     e.g., --exclude "*.raw" "backup/*"')
     parser.add_argument('-j', '--jobs', type=int, default=1,
                     help='number of parallel workers for file operations (default: 1)')
+    parser.add_argument('--type', type=str, choices=sorted(MEDIA_TYPE_CONDITIONS), default=None,
+                    dest='media_type',
+                    help='only process files of this type, detected from the file content\n\
+    (photo: image/* MIME types, video: video/* MIME types)')
 
     # parse command line arguments
     args = parser.parse_args()
@@ -649,7 +674,7 @@ def main() -> None:
         args.copy, args.test, not args.keep_duplicates, args.day_begins,
         args.ignore_groups, args.ignore_tags, args.use_only_groups,
         args.use_only_tags, args.keep_filename, args.exclude, args.jobs,
-        link_files=args.link)
+        link_files=args.link, media_type=args.media_type)
 
 if __name__ == '__main__':
     main()

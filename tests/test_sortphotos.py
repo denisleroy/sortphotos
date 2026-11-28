@@ -262,6 +262,11 @@ class TestExifTool:
         with pytest.raises(RuntimeError, match='No files to parse or invalid data'):
             et.get_metadata()
 
+    def test_get_metadata_returns_empty_list_on_empty_output(self):
+        et = ExifTool()
+        et.execute = MagicMock(return_value='')
+        assert et.get_metadata() == []
+
     def test_get_metadata_parses_valid_json(self):
         et = ExifTool()
         et.execute = MagicMock(return_value='[{"SourceFile": "test.jpg"}]')
@@ -692,3 +697,49 @@ class TestSortPhotos:
         assert stats['processed'] == 5
         dest_files = list(dest_dir.rglob('*.jpg'))
         assert len(dest_files) == 5
+
+    @pytest.mark.parametrize('media_type, mime_prefix', [('video', 'video/'), ('photo', 'image/')])
+    def test_media_type_passes_if_condition(self, tmp_path, media_type, mime_prefix):
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        src_dir.mkdir()
+        dest_dir.mkdir()
+
+        with patch('src.sortphotos.ExifTool') as MockExifTool:
+            mock_et = MagicMock()
+            mock_et.get_metadata.return_value = []
+            mock_et.__enter__ = MagicMock(return_value=mock_et)
+            mock_et.__exit__ = MagicMock(return_value=False)
+            MockExifTool.return_value = mock_et
+
+            stats = sortPhotos(str(src_dir), str(dest_dir), '%Y/%m-%b', None,
+                               test=True, media_type=media_type)
+
+        args = list(mock_et.get_metadata.call_args.args)
+        idx = args.index('-if')
+        assert mime_prefix in args[idx + 1]
+        assert '$MIMEType' in args[idx + 1]
+        # source directory must remain the last argument
+        assert args[-1] == str(src_dir)
+        assert stats['processed'] == 0
+
+    def test_no_media_type_has_no_if_condition(self, tmp_path):
+        src_dir = tmp_path / 'src'
+        src_dir.mkdir()
+
+        with patch('src.sortphotos.ExifTool') as MockExifTool:
+            mock_et = MagicMock()
+            mock_et.get_metadata.return_value = []
+            mock_et.__enter__ = MagicMock(return_value=mock_et)
+            mock_et.__exit__ = MagicMock(return_value=False)
+            MockExifTool.return_value = mock_et
+
+            sortPhotos(str(src_dir), str(tmp_path / 'dest'), '%Y/%m-%b', None, test=True)
+
+        assert '-if' not in mock_et.get_metadata.call_args.args
+
+    def test_invalid_media_type_raises(self, tmp_path):
+        src_dir = tmp_path / 'src'
+        src_dir.mkdir()
+        with pytest.raises(ValueError, match='Invalid media type'):
+            sortPhotos(str(src_dir), str(tmp_path / 'dest'), '%Y/%m-%b', None, media_type='audio')

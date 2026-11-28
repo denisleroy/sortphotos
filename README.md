@@ -131,6 +131,17 @@ Exclude files from processing using glob patterns:
 sortphotos --exclude "*.raw" "*.cr2" /source /destination
 ```
 
+### Filter by media type
+
+Only process photos or only process videos:
+
+```bash
+sortphotos --type video /source /destination
+sortphotos --type photo /source /destination
+```
+
+The type is determined by ExifTool from the file content (its MIME type), not the file extension, so every video format ExifTool recognizes (MOV, MP4, AVI, MTS, 3GP, ...) is included. Files of the other type are left where they are.
+
 ### Parallel file operations
 
 Speed up large copy/move operations with multiple workers:
