@@ -55,7 +55,17 @@ def parse_date_exif(date_string: str) -> datetime | None:
 
     # check if three entries, nonzero data, and no decimal (which occurs for timestamps with only time but no date)
     if len(date_entries) == 3 and date_entries[0] > '0000' and '.' not in ''.join(date_entries):
-        year = int(date_entries[0])
+        year_str = date_entries[0]
+        if len(year_str) == 2 and year_str.isdigit():
+            # two-digit year: expand to four digits, assuming the most recent
+            # century that does not place the date in the future
+            year = 2000 + int(year_str)
+            if year > datetime.now().year:
+                year -= 100
+        elif len(year_str) == 4:
+            year = int(year_str)
+        else:
+            return None
         month = int(date_entries[1])
         day = int(date_entries[2])
     else:

@@ -92,6 +92,18 @@ class TestParseDateExif:
     def test_invalid_day(self):
         assert parse_date_exif('2023:06:32 14:30:00') is None
 
+    def test_two_digit_year_expanded(self):
+        result = parse_date_exif('14:06:15 14:30:00')
+        assert result == datetime(2014, 6, 15, 14, 30, 0)
+
+    def test_two_digit_year_previous_century(self):
+        result = parse_date_exif('98:06:15 14:30:00')
+        assert result == datetime(1998, 6, 15, 14, 30, 0)
+
+    def test_three_digit_year_rejected(self):
+        assert parse_date_exif('214:06:15 14:30:00') is None
+
+
 
 # ---------------------------------------------------------------------------
 # get_oldest_timestamp
