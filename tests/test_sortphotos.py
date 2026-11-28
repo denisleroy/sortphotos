@@ -341,6 +341,35 @@ class TestSortPhotos:
         assert len(dest_files) == 1
         assert stats['processed'] == 1
 
+    def test_link_mode_creates_symlinks(self, tmp_path):
+        src_dir = tmp_path / 'src'
+        dest_dir = tmp_path / 'dest'
+        src_dir.mkdir()
+        dest_dir.mkdir()
+
+        self._create_source_files(src_dir, ['photo1.jpg'])
+        metadata = self._mock_metadata(src_dir, {'photo1.jpg': '2023:06:15 14:30:00'})
+
+        with patch('src.sortphotos.ExifTool') as MockExifTool:
+            mock_et = MagicMock()
+            mock_et.get_metadata.return_value = metadata
+            mock_et.__enter__ = MagicMock(return_value=mock_et)
+            mock_et.__exit__ = MagicMock(return_value=False)
+            MockExifTool.return_value = mock_et
+
+            stats = sortPhotos(str(src_dir), str(dest_dir), '%Y/%m-%b', None, link_files=True)
+
+        src_file = src_dir / 'photo1.jpg'
+        # source file untouched
+        assert src_file.exists() and not src_file.is_symlink()
+        # destination has a symlink pointing at the source
+        dest_files = list(dest_dir.rglob('*.jpg'))
+        assert len(dest_files) == 1
+        assert dest_files[0].is_symlink()
+        assert os.readlink(dest_files[0]) == os.path.abspath(src_file)
+        assert dest_files[0].resolve() == src_file.resolve()
+        assert stats['processed'] == 1
+
     def test_move_mode_removes_source(self, tmp_path):
         src_dir = tmp_path / 'src'
         dest_dir = tmp_path / 'dest'

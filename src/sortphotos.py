@@ -194,10 +194,13 @@ def _transfer_file(
     src: str,
     dest: str,
     copy: bool,
+    link: bool = False,
 ) -> tuple[str, str, str | None]:
-    """Move or copy a single file. Returns (src, dest, error_message_or_None)."""
+    """Move, copy or symlink a single file. Returns (src, dest, error_message_or_None)."""
     try:
-        if copy:
+        if link:
+            os.symlink(os.path.abspath(src), dest)
+        elif copy:
             shutil.copy2(src, dest)
         else:
             shutil.move(src, dest)
@@ -275,6 +278,7 @@ def sortPhotos(
     keep_filename: bool = False,
     exclude_patterns: list[str] | None = None,
     jobs: int = 1,
+    link_files: bool = False,
 ) -> dict[str, int]:
     """
     This function is a convenience wrapper around ExifTool based on common usage scenarios for sortphotos.py
@@ -296,6 +300,9 @@ def sortPhotos(
         True if you want src_dir to be searched recursively for files (False to search only in top-level of src_dir)
     copy_files : bool
         True if you want files to be copied over from src_dir to dest_dir rather than moved
+    link_files : bool
+        True if you want symlinks to the original files created in dest_dir rather than moving/copying them
+        (the original files are left untouched; takes precedence over copy_files)
     test : bool
         True if you just want to simulate how the files will be moved without actually doing any moving/copying
     remove_duplicates : bool
@@ -463,7 +470,9 @@ def sortPhotos(
         dest_file = str(dest_path / filename)
         root, ext = os.path.splitext(dest_file)
 
-        if copy_files:
+        if link_files:
+            logger.debug(f'Destination (link): {dest_file}')
+        elif copy_files:
             logger.debug(f'Destination (copy): {dest_file}')
         else:
             logger.debug(f'Destination (move): {dest_file}')
@@ -528,7 +537,7 @@ def sortPhotos(
             logger.info(f'Transferring {len(pending_transfers)} files with {jobs} workers...')
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
                 futures = {
-                    pool.submit(_transfer_file, s, d, copy_files): (s, d)
+                    pool.submit(_transfer_file, s, d, copy_files, link_files): (s, d)
                     for s, d in pending_transfers
                 }
                 for future in concurrent.futures.as_completed(futures):
@@ -539,14 +548,14 @@ def sortPhotos(
                         stats['processed'] -= 1
         else:
             for src, dest in pending_transfers:
-                src, dest, error = _transfer_file(src, dest, copy_files)
+                src, dest, error = _transfer_file(src, dest, copy_files, link_files)
                 if error:
                     logger.error(f'Error: {src} -> {dest}: {error}')
                     stats['errors'] += 1
                     stats['processed'] -= 1
 
     # print summary
-    action = 'copy' if copy_files else 'move'
+    action = 'link' if link_files else 'copy' if copy_files else 'move'
     prefix = 'Would ' if test else ''
     logger.info('')
     logger.info(f'--- {"Dry Run " if test else ""}Summary ---')
@@ -575,7 +584,10 @@ def main() -> None:
     parser.add_argument('src_dir', type=str, help='source directory')
     parser.add_argument('dest_dir', type=str, help='destination directory')
     parser.add_argument('-r', '--recursive', action='store_true', help='search src_dir recursively')
-    parser.add_argument('-c', '--copy', action='store_true', help='copy files instead of move')
+    transfer_mode = parser.add_mutually_exclusive_group()
+    transfer_mode.add_argument('-c', '--copy', action='store_true', help='copy files instead of move')
+    transfer_mode.add_argument('-l', '--link', action='store_true',
+                               help='create symlinks to the original files instead of moving them\n(the original files are left untouched)')
     parser.add_argument('-s', '--silent', action='store_true', help='suppress all output except errors (alias for --quiet)')
     parser.add_argument('-t', '--test', action='store_true', help='run a test.  files will not be moved/copied\ninstead you will just a list of would happen')
     parser.add_argument('-v', '--verbose', action='store_true', help='show detailed file processing information')
@@ -636,7 +648,8 @@ def main() -> None:
     sortPhotos(args.src_dir, args.dest_dir, args.sort, args.rename, args.recursive,
         args.copy, args.test, not args.keep_duplicates, args.day_begins,
         args.ignore_groups, args.ignore_tags, args.use_only_groups,
-        args.use_only_tags, args.keep_filename, args.exclude, args.jobs)
+        args.use_only_tags, args.keep_filename, args.exclude, args.jobs,
+        link_files=args.link)
 
 if __name__ == '__main__':
     main()

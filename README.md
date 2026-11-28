@@ -43,6 +43,14 @@ The default behavior is to move files. Moving is **much** faster than copying, e
 sortphotos -c /source /destination
 ```
 
+### Symlink rather than move
+
+To leave the original files untouched and instead create symbolic links to them in the destination (pointing at the absolute path of each source file):
+
+```bash
+sortphotos -l /source /destination
+```
+
 ### Search recursively
 
 By default, only the top level of the source directory is searched. To search recursively:
